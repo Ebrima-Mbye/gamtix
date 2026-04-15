@@ -1,16 +1,25 @@
-import { NextResponse } from "next/server"
-import { cookies } from "next/headers"
-import { sql } from "@/lib/db"
-import { getCurrentUser } from "@/lib/auth"
+import { NextResponse } from "next/server";
+import { cookies } from "next/headers";
+import { sql } from "@/lib/db";
+import { getCurrentUser } from "@/lib/auth";
+import { useMockData, mockEvents } from "@/lib/mock-data";
 
 export async function GET() {
   try {
-    const cookieStore = await cookies()
-    const token = cookieStore.get("session_token")?.value
-    const user = await getCurrentUser(token)
+    const user = await getCurrentUser();
 
     if (!user || user.role !== "admin") {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    // If using mock data, return mock events
+    if (useMockData()) {
+      const eventsWithStats = mockEvents.map((e) => ({
+        ...e,
+        organizer_name: "Event Organizer",
+        tickets_sold: Math.floor(Math.random() * 100),
+      }));
+      return NextResponse.json({ events: eventsWithStats });
     }
 
     const events = await sql`
@@ -23,14 +32,14 @@ export async function GET() {
       LEFT JOIN tickets t ON t.event_id = e.id
       GROUP BY e.id, u.name
       ORDER BY e.created_at DESC
-    `
+    `;
 
-    return NextResponse.json({ events })
+    return NextResponse.json({ events });
   } catch (error) {
-    console.error("Fetch admin events error:", error)
+    console.error("Fetch admin events error:", error);
     return NextResponse.json(
       { error: "Failed to fetch events" },
-      { status: 500 }
-    )
+      { status: 500 },
+    );
   }
 }

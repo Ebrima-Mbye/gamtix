@@ -1,16 +1,43 @@
-import { NextResponse } from "next/server"
-import { cookies } from "next/headers"
-import { sql } from "@/lib/db"
-import { getCurrentUser } from "@/lib/auth"
+import { NextResponse } from "next/server";
+import { cookies } from "next/headers";
+import { sql } from "@/lib/db";
+import { getCurrentUser } from "@/lib/auth";
+import { useMockData, mockEvents } from "@/lib/mock-data";
 
 export async function GET() {
   try {
-    const cookieStore = await cookies()
-    const token = cookieStore.get("session_token")?.value
-    const user = await getCurrentUser(token)
+    const user = await getCurrentUser();
 
     if (!user || (user.role !== "organizer" && user.role !== "admin")) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    // If using mock data, return mock analytics
+    if (useMockData()) {
+      const salesByEvent = mockEvents.slice(0, 10).map((e) => ({
+        id: e.id,
+        title: e.title,
+        tickets_sold: Math.floor(Math.random() * 100),
+        revenue: Math.floor(Math.random() * 50000),
+      }));
+
+      const recentSales = Array(10)
+        .fill(null)
+        .map((_, i) => ({
+          id: `sale-${i}`,
+          event_title: mockEvents[0]?.title,
+          buyer_name: `Buyer ${i + 1}`,
+          category_name: "Regular Entry",
+          price: 500,
+          purchased_at: new Date(Date.now() - i * 86400000),
+        }));
+
+      return NextResponse.json({
+        salesByEvent,
+        recentSales,
+        totalRevenue: 125000,
+        totalTickets: 250,
+      });
     }
 
     // Get sales by event
@@ -27,7 +54,7 @@ export async function GET() {
       GROUP BY e.id
       ORDER BY revenue DESC
       LIMIT 10
-    `
+    `;
 
     // Get recent sales
     const recentSales = await sql`
@@ -45,7 +72,7 @@ export async function GET() {
       WHERE e.organizer_id = ${user.id}::uuid
       ORDER BY t.purchased_at DESC
       LIMIT 10
-    `
+    `;
 
     // Get totals
     const totalsResult = await sql`
@@ -56,19 +83,19 @@ export async function GET() {
       JOIN events e ON t.event_id = e.id
       JOIN ticket_categories tc ON t.category_id = tc.id
       WHERE e.organizer_id = ${user.id}::uuid
-    `
+    `;
 
     return NextResponse.json({
       salesByEvent,
       recentSales,
       totalRevenue: parseFloat(totalsResult[0].total_revenue),
       totalTickets: parseInt(totalsResult[0].total_tickets),
-    })
+    });
   } catch (error) {
-    console.error("Fetch analytics error:", error)
+    console.error("Fetch analytics error:", error);
     return NextResponse.json(
       { error: "Failed to fetch analytics" },
-      { status: 500 }
-    )
+      { status: 500 },
+    );
   }
 }
